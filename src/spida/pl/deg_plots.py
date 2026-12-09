@@ -6,6 +6,18 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 
 
+def _natural_key(s: str):
+    """Sort key so "10" follows "9"."""
+    return (0, int(s), "") if s.isdigit() else (1, 0, s)
+
+
+def _celltype_rank(col: pd.Series) -> dict:
+    """Categorical order if set, else natural order."""
+    if isinstance(col.dtype, pd.CategoricalDtype):
+        return {str(c): i for i, c in enumerate(col.cat.categories)}
+    return {s: i for i, s in enumerate(sorted(col.astype(str).unique(), key=_natural_key))}
+
+
 def plot_dotplot(
     adata: ad.AnnData,
     summary_df: pd.DataFrame,
@@ -78,6 +90,8 @@ def plot_dotplot(
     df = summary_df.copy()
     if celltypes is not None:
         df = df[df['cell_type'].isin(celltypes)]
+    rank = _celltype_rank(adata.obs[celltype_col])
+    df = df.sort_values('cell_type', key=lambda s: s.astype(str).map(rank).fillna(len(rank)), kind='stable')
     ct_keys = df['cell_type'].tolist()
 
     gene_ct_pairs = []
@@ -105,7 +119,8 @@ def plot_dotplot(
 
     ct_labels = adata.obs[celltype_col].astype(str).values
     counts    = adata.obs[celltype_col].value_counts()
-    all_cts   = sorted(counts.index[counts >= max(min_cells or 1, 1)])
+    all_cts   = sorted((str(c) for c in counts.index[counts >= max(min_cells or 1, 1)]),
+                       key=lambda c: rank.get(c, len(rank)))
     n_g, n_c  = len(genes), len(all_cts)
 
     if figsize is None:
